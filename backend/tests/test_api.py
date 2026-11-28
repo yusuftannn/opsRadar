@@ -66,6 +66,20 @@ def test_ollama_fallback(monkeypatch):
     english=client.post('/api/explain/'+order['order_id'],params={'lang':'en'}).json()
     assert english['source']=='fallback'
     assert 'Ollama is unavailable' in english['text']
+
+
+@pytest.mark.parametrize('payload', [[], {'response': None}, {'response': 123}, {'response': '  '}])
+def test_invalid_ollama_response_uses_fallback(monkeypatch, payload):
+    import httpx
+
+    async def invalid_response(self, url, **kwargs):
+        return httpx.Response(200, json=payload, request=httpx.Request('POST', url))
+
+    monkeypatch.setattr(httpx.AsyncClient, 'post', invalid_response)
+    client.post('/api/demo')
+    assert client.post('/api/brief').json()['source'] == 'fallback'
+
+
 def test_portfolio_brief_fallback(monkeypatch):
     monkeypatch.setenv('OLLAMA_URL','http://127.0.0.1:1')
     client.post('/api/demo')

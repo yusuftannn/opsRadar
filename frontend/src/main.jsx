@@ -68,8 +68,7 @@ function App() {
     [dateFrom, setDateFrom] = useState(""),
     [dateTo, setDateTo] = useState(""),
     [sortBy, setSortBy] = useState("risk"),
-    [selected, setSelected] = useState(null),
-    [explanation, setExplanation] = useState(null);
+    [selected, setSelected] = useState(null);
   const [watchlist, setWatchlist] = useState(readWatchlist);
   const [riskChanges, setRiskChanges] = useState(null);
   const t = messages[language];
@@ -125,7 +124,6 @@ function App() {
     setRiskChanges(compareWithCurrent && data ? compareRisk(data.orders, nextData.orders) : null);
     setData(nextData);
     setSelected(null);
-    setExplanation(null);
   }
 
   useEffect(() => {
@@ -190,12 +188,10 @@ function App() {
     setPage(nextPage);
     setMenuOpen(false);
     setSelected(null);
-    setExplanation(null);
   }
 
   function openOrder(order) {
     setSelected(order);
-    setExplanation(null);
     setPage("overview");
   }
 
@@ -264,7 +260,7 @@ function App() {
           {page === "overview" && <OverviewPage
             t={t} rows={rows} shown={shown} filter={filter} setFilter={setFilter}
             data={data} busy={busy} language={language} selected={selected}
-            setSelected={setSelected} explanation={explanation} setExplanation={setExplanation}
+            setSelected={setSelected}
             run={run} api={api} upload={upload} query={query} setQuery={setQuery}
             dateFrom={dateFrom} setDateFrom={setDateFrom} dateTo={dateTo} setDateTo={setDateTo}
             sortBy={sortBy} setSortBy={setSortBy}

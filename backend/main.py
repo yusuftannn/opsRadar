@@ -19,9 +19,11 @@ async def ollama_generate(prompt, num_predict=350):
     async with httpx.AsyncClient(timeout=90,trust_env=False) as client:
         response=await client.post(os.getenv('OLLAMA_URL','http://localhost:11434').rstrip('/')+'/api/generate',json={'model':os.getenv('OLLAMA_MODEL','qwen2.5:3b'),'prompt':prompt,'stream':False,'options':{'temperature':.1,'num_predict':num_predict}})
         response.raise_for_status()
-        result=response.json().get('response','').strip()
-    if not result: raise ValueError('empty')
-    return result
+        payload = response.json()
+    result = payload.get('response') if isinstance(payload, dict) else None
+    if not isinstance(result, str) or not result.strip():
+        raise ValueError('Invalid Ollama response')
+    return result.strip()
 
 def csv_frame(file):
     raw = file.file.read(5*1024*1024+1)

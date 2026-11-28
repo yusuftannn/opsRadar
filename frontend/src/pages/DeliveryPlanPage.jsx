@@ -20,12 +20,13 @@ function buildSchedule(rows) {
 }
 
 export default function DeliveryPlanPage({ t, rows, onSelectOrder, busy, language, run, api }) {
-  const [plan, setPlan] = useState(null);
+  const [planResult, setPlanResult] = useState(null);
+  const plan = planResult?.rows === rows && planResult.language === language
+    ? planResult.output : null;
   const [schedulePage, setSchedulePage] = useState(1);
   const [expandedDate, setExpandedDate] = useState(null);
   const [deliveryPeriod, setDeliveryPeriod] = useState("all");
   useEffect(() => {
-    setPlan(null);
     setSchedulePage(1);
     setExpandedDate(null);
   }, [rows, language]);
@@ -54,7 +55,10 @@ export default function DeliveryPlanPage({ t, rows, onSelectOrder, busy, languag
     <section className="panel ai-brief">
       <div className="panel-head">
         <div><h2>{t.schedulePlan}</h2><p>{t.schedulePlanHint}</p></div>
-        <button disabled={busy || !rows.length} onClick={() => run(async () => setPlan(await api(`/schedule-plan?lang=${language}`, { method: "POST" }, language)))}>{t.generateSchedulePlan}</button>
+        <button disabled={busy || !rows.length} onClick={() => run(async () => {
+          const output = await api("/schedule-plan?lang=" + language, { method: "POST" }, language);
+          setPlanResult({ rows, language, output });
+        })}>{t.generateSchedulePlan}</button>
       </div>
       {plan && <div className="explanation"><small>{plan.source === "ollama" ? t.scheduleOllama : t.scheduleFallback}</small><p>{plan.text}</p></div>}
     </section>

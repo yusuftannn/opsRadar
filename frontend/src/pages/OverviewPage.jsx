@@ -1,16 +1,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { signalKeys } from "../i18n.js";
+import { csvCell } from "../csv.js";
 
 const pct = (value) => `${Math.round(value * 100)}%`;
 const pageSize = 25;
 
 export default function OverviewPage({
   t, rows, shown, filter, setFilter, data, busy, language, selected,
-  setSelected, explanation, setExplanation, run, api, upload, query,
+  setSelected, run, api, upload, query,
   setQuery, dateFrom, setDateFrom, dateTo, setDateTo, sortBy, setSortBy,
   isWatched, onToggleWatch,
 }) {
-  const [brief, setBrief] = useState(null);
+  const [briefResult, setBriefResult] = useState(null);
+  const [orderResult, setOrderResult] = useState(null);
+  const brief = briefResult?.rows === rows && briefResult.language === language
+    ? briefResult.output : null;
+  const explanation = selected && orderResult?.order === selected && orderResult.language === language
+    ? orderResult.output : null;
   const [pagination, setPagination] = useState(null);
   const tableRef = useRef(null);
   const orderPage = pagination?.orders === shown ? pagination.page : 1;
@@ -48,7 +54,7 @@ export default function OverviewPage({
     const csv = [columns, ...shown.map((order) => columns.map((column) =>
       column === "signals" ? order.signals.join(" | ") : order[column],
     ))]
-      .map((line) => line.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))
+      .map((line) => line.map(csvCell).join(","))
       .join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -68,7 +74,10 @@ export default function OverviewPage({
     <section className="panel ai-brief">
       <div className="panel-head">
         <div><h2>{t.aiBrief}</h2><p>{t.aiBriefHint}</p></div>
-        <button disabled={busy || !rows.length} onClick={() => run(async () => setBrief(await api(`/brief?lang=${language}`, { method: "POST" }, language)))}>{t.generateBrief}</button>
+        <button disabled={busy || !rows.length} onClick={() => run(async () => {
+          const output = await api("/brief?lang=" + language, { method: "POST" }, language);
+          setBriefResult({ rows, language, output });
+        })}>{t.generateBrief}</button>
       </div>
       {brief && <div className="explanation"><small>{brief.source === "ollama" ? t.briefOllama : t.briefFallback}</small><p>{brief.text}</p></div>}
     </section>
@@ -137,7 +146,7 @@ export default function OverviewPage({
                 <td>{order.distance_km} km</td>
                 <td><div className="risk"><div className="track"><div style={{ width: pct(order.risk) }} /></div>{pct(order.risk)}</div></td>
                 <td><span className={`badge ${order.level === "Yüksek" ? "high" : order.level === "Orta" ? "medium" : "low"}`}>{t[order.level === "Yüksek" ? "high" : order.level === "Orta" ? "medium" : "low"]}</span></td>
-                <td><button disabled={busy} onClick={() => { setSelected(order); setExplanation(null); }}>{t.inspect}</button></td>
+                <td><button disabled={busy} onClick={() => setSelected(order)}>{t.inspect}</button></td>
               </tr>
             ))}</tbody>
           </table>
@@ -168,7 +177,11 @@ export default function OverviewPage({
           <h3>{t.signals}</h3>
           <p className="muted">{t.signalDisclaimer}</p>
           {selected.signals.map((signal) => <div className="signal" key={signal}>{t[signalKeys[signal]] || signal}</div>)}
-          <button className="primary" disabled={busy} onClick={() => run(async () => setExplanation(await api(`/explain/${encodeURIComponent(selected.order_id)}?lang=${language}`, { method: "POST" }, language)))}>{t.explain}</button>
+          <button className="primary" disabled={busy} onClick={() => run(async () => {
+            const path = "/explain/" + encodeURIComponent(selected.order_id) + "?lang=" + language;
+            const output = await api(path, { method: "POST" }, language);
+            setOrderResult({ order: selected, language, output });
+          })}>{t.explain}</button>
           {explanation && <div className="explanation"><small>{explanation.source === "ollama" ? t.ollamaComment : t.noOllama}</small><p>{explanation.text}</p></div>}
         </> : <><div className="radar">◎</div><p>{t.chooseOrder}</p></>}
       </section>
