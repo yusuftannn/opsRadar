@@ -27,6 +27,37 @@ def test_no_target_leakage():
     e=Engine(); frame=demo_data(10)
     original=e.predict(frame); frame['delayed']=1-frame.delayed
     assert original==e.predict(frame)
+
+def test_csv_preserves_order_ids(monkeypatch):
+    monkeypatch.setenv('OLLAMA_URL', 'http://127.0.0.1:1')
+    client.post('/api/demo')
+    for ids in (['001', '1'], ['NA', 'branch/001']):
+        frame = demo_data(2).assign(order_id=ids)
+        upload = client.post('/api/orders', files={'file': ('orders.csv', frame.to_csv(index=False))})
+        assert upload.status_code == 200
+        orders = client.get('/api/dashboard').json()['orders']
+        assert {order['order_id'] for order in orders} == set(ids)
+
+    explanation = client.post('/api/explain/branch%2F001')
+    assert explanation.status_code == 200
+    assert explanation.json()['source'] == 'fallback'
+
+def test_delivery_dates_are_shared_and_out_of_range_upload_preserves_orders(monkeypatch):
+    monkeypatch.setenv('OLLAMA_URL', 'http://127.0.0.1:1')
+    client.post('/api/demo')
+    frame = demo_data(1).assign(order_date='2024-02-28', promised_days=1.5)
+    upload = client.post('/api/orders', files={'file': ('orders.csv', frame.to_csv(index=False))})
+    assert upload.status_code == 200
+    orders = client.get('/api/dashboard').json()['orders']
+    assert orders[0]['delivery_date'] == '2024-02-29'
+    plan = client.post('/api/schedule-plan').json()
+    assert '2024-02-29' in plan['text']
+
+    frame['promised_days'] = 10_000_000
+    upload = client.post('/api/orders', files={'file': ('orders.csv', frame.to_csv(index=False))})
+    assert upload.status_code == 422
+    assert client.get('/api/dashboard').json()['orders'] == orders
+
 def test_ollama_fallback(monkeypatch):
     monkeypatch.setenv('OLLAMA_URL','http://127.0.0.1:1')
     client.post('/api/demo')

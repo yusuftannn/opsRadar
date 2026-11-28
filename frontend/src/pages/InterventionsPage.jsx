@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { deliveryWindow, expectedDeliveryDate } from "../deliveryDates.js";
+import { deliveryWindow } from "../deliveryDates.js";
 
 const pageSize = 15;
 const pct = (risk) => `${Math.round(risk * 100)}%`;
@@ -33,7 +33,7 @@ export default function InterventionsPage({ t, rows, riskChanges, getFollowUp, o
   const { today, weekEnd } = deliveryWindow();
   const queue = rows
     .filter((order) => order.level === "Yüksek" && getFollowUp(order)?.status !== "resolved")
-    .map((order) => ({ order, date: expectedDeliveryDate(order) }))
+    .map((order) => ({ order, date: order.delivery_date }))
     .filter(({ date }) => date < weekEnd)
     .sort((a, b) => a.date.localeCompare(b.date) || b.order.risk - a.order.risk);
 

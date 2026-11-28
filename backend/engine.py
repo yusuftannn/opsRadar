@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
@@ -19,13 +21,20 @@ def validate(df, training=False):
     if len(df)==0 or len(df)>50000: raise ValueError('1–50.000 satır gereklidir.')
     df = df.copy()
     if df[required].isna().any().any(): raise ValueError('Gerekli alanlar boş olamaz.')
-    if df.order_id.astype(str).str.len().gt(100).any() or df.order_id.duplicated().any(): raise ValueError('Sipariş kimlikleri benzersiz ve en fazla 100 karakter olmalı.')
+    df['order_id'] = df.order_id.astype(str)
+    if df.order_id.str.strip().eq('').any() or df.order_id.str.len().gt(100).any() or df.order_id.duplicated().any():
+        raise ValueError('Sipariş kimlikleri boş olamaz, benzersiz ve en fazla 100 karakter olmalı.')
     df['order_date'] = pd.to_datetime(df.order_date, errors='raise', utc=True)
     for f in FEATURES:
         df[f] = pd.to_numeric(df[f], errors='raise')
         if not np.isfinite(df[f]).all() or (df[f]<0).any(): raise ValueError(f'{f}: sonlu, negatif olmayan sayı gerekli.')
     if ((df.supplier_delay_rate>1)|(df.workload>1)).any(): raise ValueError('supplier_delay_rate ve workload 0–1 arasında olmalı.')
     if (df.promised_days<=0).any() or (df.quantity<=0).any(): raise ValueError('quantity ve promised_days sıfırdan büyük olmalı.')
+    if df.order_date.isna().any():
+        raise ValueError('order_date: geçerli bir tarih gerekli.')
+    remaining_days = df.order_date.map(lambda timestamp: (date.max - timestamp.date()).days)
+    if (np.floor(df.promised_days) > remaining_days).any():
+        raise ValueError('promised_days: teslimat tarihi 9999-12-31 sonrasına geçemez.')
     if training:
         df['delayed'] = pd.to_numeric(df.delayed, errors='raise')
         if not df.delayed.isin([0,1]).all(): raise ValueError('delayed yalnızca 0 veya 1 olmalı.')
@@ -61,5 +70,6 @@ class Engine:
             if not clues: clues=['Bu sipariş için belirlenen eşiklerde belirgin bir operasyon sinyali yok.']
             item={f:float(row[f]) for f in FEATURES}
             item.update(order_id=str(row.order_id),order_date=row.order_date.strftime('%Y-%m-%d'),risk=round(float(p),4),level='Yüksek' if p>=.65 else 'Orta' if p>=.35 else 'Düşük',signals=clues)
+            item['delivery_date'] = (row.order_date.date() + timedelta(days=int(row.promised_days))).isoformat()
             rows.append(item)
         return sorted(rows,key=lambda x:x['risk'],reverse=True)

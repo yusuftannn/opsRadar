@@ -258,6 +258,8 @@
   "brier": "Brier score (lower is better)",
   "footer": "Operations Radar · v0.1 · Restarting the model restores demo data. CSV data is not saved to disk.",
   "apiError": "Request failed.",
+  "loadingDashboard": "Loading dashboard…",
+  "retryDashboard": "Reload dashboard",
   "supplierSignal": "The supplier has a high historical delay rate.",
   "workloadSignal": "Operational workload was high when the order was placed.",
   "shortPromiseSignal": "The promised delivery window is short.",

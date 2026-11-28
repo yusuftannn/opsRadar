@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { deliveryWindow, expectedDeliveryDate } from "../deliveryDates.js";
+import { deliveryWindow } from "../deliveryDates.js";
 
 const pct = (value) => `${Math.round(value * 100)}%`;
 
 function buildSchedule(rows) {
   const days = new Map();
   for (const order of rows) {
-    const date = expectedDeliveryDate(order);
+    const date = order.delivery_date;
     if (!days.has(date)) days.set(date, { date, orders: [], high: 0, riskTotal: 0 });
     const day = days.get(date);
     day.orders.push(order);

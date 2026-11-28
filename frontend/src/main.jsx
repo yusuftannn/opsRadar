@@ -38,11 +38,18 @@ function readWatchlist() {
 }
 
 async function api(path, options, language) {
-  const response = await fetch("/api" + path, options);
-  const body = await response.json();
+  const fallback = messages[language].apiError;
+  let response;
+  let body;
+  try {
+    response = await fetch("/api" + path, options);
+    body = await response.json();
+  } catch {
+    throw new Error(fallback);
+  }
   if (!response.ok)
     throw new Error(
-      typeof body.detail === "string" ? body.detail : messages[language].apiError,
+      typeof body?.detail === "string" ? body.detail : fallback,
     );
   return body;
 }
@@ -53,7 +60,7 @@ function App() {
     ),
     [data, setData] = useState(null),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
+    [busy, setBusy] = useState(true),
     [page, setPage] = useState("overview"),
     [menuOpen, setMenuOpen] = useState(false),
     [filter, setFilter] = useState("all"),
@@ -122,7 +129,7 @@ function App() {
   }
 
   useEffect(() => {
-    refresh().catch((requestError) => setError(requestError.message));
+    run(() => refresh());
   }, []);
 
   async function run(action) {
@@ -246,30 +253,35 @@ function App() {
           </div>
         </header>
         {error && <div role="alert" className="error">{error}</div>}
-        {busy && <div role="status" className="notice">{t.busy}</div>}
-        {!isCorporatePage && <div className="notice">
-          {data?.metrics.source === "sentetik demo" ? t.syntheticNotice : t.csvNotice} {t.calibration}
-        </div>}
-        {page === "overview" && <OverviewPage
-          t={t} rows={rows} shown={shown} filter={filter} setFilter={setFilter}
-          data={data} busy={busy} language={language} selected={selected}
-          setSelected={setSelected} explanation={explanation} setExplanation={setExplanation}
-          run={run} api={api} upload={upload} query={query} setQuery={setQuery}
-          dateFrom={dateFrom} setDateFrom={setDateFrom} dateTo={dateTo} setDateTo={setDateTo}
-          sortBy={sortBy} setSortBy={setSortBy}
-          isWatched={isWatched} onToggleWatch={toggleWatch}
-        />}
-        {page === "analysis" && <RiskAnalysisPage t={t} rows={rows} metrics={data?.metrics} onSelectOrder={openOrder} />}
-        {page === "schedule" && <DeliveryPlanPage t={t} rows={rows} onSelectOrder={openOrder} busy={busy} language={language} run={run} api={api} />}
-        {page === "trends" && <TrendsPage t={t} rows={rows} />}
-        {page === "segments" && <SegmentsPage t={t} rows={rows} onSelectOrder={openOrder} />}
-        {page === "watchlist" && <WatchlistPage
-          t={t} rows={watchedRows} onSelectOrder={openOrder} onRemove={toggleWatch}
-          getFollowUp={getFollowUp} onUpdate={updateFollowUp}
-        />}
-        {page === "interventions" && <InterventionsPage
-          t={t} rows={rows} riskChanges={riskChanges} getFollowUp={getFollowUp} onSelectOrder={openOrder}
-        />}
+        {busy && <div role="status" className="notice">{data ? t.busy : t.loadingDashboard}</div>}
+        {!isCorporatePage && !data && !busy && (
+          <button onClick={() => run(() => refresh())}>{t.retryDashboard}</button>
+        )}
+        {!isCorporatePage && data && <>
+          <div className="notice">
+            {data.metrics.source === "sentetik demo" ? t.syntheticNotice : t.csvNotice} {t.calibration}
+          </div>
+          {page === "overview" && <OverviewPage
+            t={t} rows={rows} shown={shown} filter={filter} setFilter={setFilter}
+            data={data} busy={busy} language={language} selected={selected}
+            setSelected={setSelected} explanation={explanation} setExplanation={setExplanation}
+            run={run} api={api} upload={upload} query={query} setQuery={setQuery}
+            dateFrom={dateFrom} setDateFrom={setDateFrom} dateTo={dateTo} setDateTo={setDateTo}
+            sortBy={sortBy} setSortBy={setSortBy}
+            isWatched={isWatched} onToggleWatch={toggleWatch}
+          />}
+          {page === "analysis" && <RiskAnalysisPage t={t} rows={rows} metrics={data?.metrics} onSelectOrder={openOrder} />}
+          {page === "schedule" && <DeliveryPlanPage t={t} rows={rows} onSelectOrder={openOrder} busy={busy} language={language} run={run} api={api} />}
+          {page === "trends" && <TrendsPage t={t} rows={rows} />}
+          {page === "segments" && <SegmentsPage t={t} rows={rows} onSelectOrder={openOrder} />}
+          {page === "watchlist" && <WatchlistPage
+            t={t} rows={watchedRows} onSelectOrder={openOrder} onRemove={toggleWatch}
+            getFollowUp={getFollowUp} onUpdate={updateFollowUp}
+          />}
+          {page === "interventions" && <InterventionsPage
+            t={t} rows={rows} riskChanges={riskChanges} getFollowUp={getFollowUp} onSelectOrder={openOrder}
+          />}
+        </>}
         {isCorporatePage && <CorporatePage page={page} t={t} onNavigate={navigate} />}
         <footer>{t.footer}</footer>
       </main>

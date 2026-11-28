@@ -258,6 +258,8 @@
   "brier": "Brier skoru (düşük daha iyi)",
   "footer": "Operasyon Radar · v0.1 · Model yeniden başlatmada demo verisine döner. CSV verileri diske kaydedilmez.",
   "apiError": "İşlem başarısız.",
+  "loadingDashboard": "Panel yükleniyor…",
+  "retryDashboard": "Paneli yeniden yükle",
   "supplierSignal": "Tedarikçinin geçmiş gecikme oranı yüksek.",
   "workloadSignal": "Sipariş anındaki operasyon iş yükü yüksek.",
   "shortPromiseSignal": "Taahhüt edilen teslim süresi kısa.",

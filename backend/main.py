@@ -5,6 +5,7 @@ from threading import RLock
 import httpx
 import pandas as pd
 from fastapi import FastAPI, UploadFile, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from engine import Engine, demo_data
 from fastapi.responses import Response
@@ -22,11 +23,13 @@ async def ollama_generate(prompt, num_predict=350):
     if not result: raise ValueError('empty')
     return result
 
-async def csv_frame(file):
-    raw = await file.read(5*1024*1024+1)
+def csv_frame(file):
+    raw = file.file.read(5*1024*1024+1)
     if len(raw)>5*1024*1024: raise HTTPException(413,'CSV en fazla 5 MB olmalı.')
-    try: return pd.read_csv(io.BytesIO(raw), encoding='utf-8-sig')
-    except Exception: raise HTTPException(422,'CSV okunamadı. UTF-8, virgülle ayrılmış dosya kullanın.')
+    try:
+        return pd.read_csv(io.BytesIO(raw), encoding='utf-8-sig', converters={'order_id': str})
+    except (UnicodeError, ValueError):
+        raise HTTPException(422,'CSV okunamadı. UTF-8, virgülle ayrılmış dosya kullanın.')
 
 @app.get('/api/dashboard')
 def dashboard():
@@ -40,15 +43,15 @@ def template(kind: str):
     return Response(df.to_csv(index=False),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{kind}.csv"'})
 
 @app.post('/api/train')
-async def train(file: UploadFile):
-    df=await csv_frame(file)
+def train(file: UploadFile):
+    df=csv_frame(file)
     try:
         with lock: return engine.fit(df,'yüklenen CSV')
     except (ValueError, TypeError, OverflowError) as e: raise HTTPException(422,str(e))
 
 @app.post('/api/orders')
-async def orders(file: UploadFile):
-    df=await csv_frame(file)
+def orders(file: UploadFile):
+    df=csv_frame(file)
     try:
         with lock:
             result=engine.predict(df)
@@ -61,9 +64,10 @@ def demo():
     with lock: engine.fit(demo_data(),'sentetik demo')
     return {'ok':True}
 
-@app.post('/api/explain/{order_id}')
+@app.post('/api/explain/{order_id:path}')
 async def explain(order_id: str, lang: str = 'tr'):
-    with lock: order=next((dict(x) for x in engine.orders if x['order_id']==order_id),None)
+    snapshot = await run_in_threadpool(dashboard)
+    order = next((order for order in snapshot['orders'] if order['order_id'] == order_id), None)
     if order is None: raise HTTPException(404,'Sipariş bulunamadı.')
     english = lang.lower() == 'en'
     if english:
@@ -87,8 +91,7 @@ async def explain(order_id: str, lang: str = 'tr'):
 
 @app.post('/api/brief')
 async def brief(lang: str = 'tr'):
-    with lock:
-        orders=[dict(order) for order in engine.orders]
+    orders = (await run_in_threadpool(dashboard))['orders']
     english = lang.lower() == 'en'
     if not orders:
         text='No open orders are available for a portfolio brief.' if english else 'Portföy özeti için açık sipariş bulunmuyor.'
@@ -141,8 +144,7 @@ async def brief(lang: str = 'tr'):
 
 @app.post('/api/schedule-plan')
 async def schedule_plan(lang: str = 'tr'):
-    with lock:
-        orders=[dict(order) for order in engine.orders]
+    orders = (await run_in_threadpool(dashboard))['orders']
     english = lang.lower() == 'en'
     if not orders:
         text='No open orders are available for a delivery plan.' if english else 'Teslimat planı için açık sipariş bulunmuyor.'
@@ -150,7 +152,7 @@ async def schedule_plan(lang: str = 'tr'):
 
     dates={}
     for order in orders:
-        delivery_date=(pd.Timestamp(order['order_date'])+pd.Timedelta(days=int(order['promised_days']))).strftime('%Y-%m-%d')
+        delivery_date=order['delivery_date']
         day=dates.setdefault(delivery_date,{'date':delivery_date,'order_count':0,'high_risk_count':0,'average_risk':0.0,'orders':[]})
         day['order_count']+=1
         day['high_risk_count']+=order['level']=='Yüksek'
