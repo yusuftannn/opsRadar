@@ -1304,3 +1304,26 @@ footer {
     transition-duration: 0.01ms !important;
   }
 }
+
+.task-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.task-tools button[aria-pressed="true"] {
+  background: #165948;
+  color: white;
+}
+.task-tools input { flex: 1 1 215px; }
+.task-fields { display: grid; gap: 5px; width: 150px; }
+.task-fields input { padding: 7px; width: 100%; }
+.late-count {
+  background: #ffe5dc;
+  padding: 2px 7px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+.late-count, .task-fields .overdue { color: #a62e16; }
+.task-fields .dueToday { color: #855500; }

@@ -10,6 +10,8 @@ import SegmentsPage from "./pages/SegmentsPage.jsx";
 import CorporatePage from "./pages/CorporatePage.jsx";
 import WatchlistPage from "./pages/WatchlistPage.jsx";
 import InterventionsPage from "./pages/InterventionsPage.jsx";
+import { addMissing, deadline } from "./tasks.js";
+import { deliveryWindow } from "./deliveryDates.js";
 
 const watchlistStorageKey = "operasyon-radar-watchlist";
 const orderKey = (order) => JSON.stringify([order.order_id, order.order_date]);
@@ -155,7 +157,13 @@ function App() {
   }
 
   const rows = data?.orders || emptyOrders;
-  const watchedRows = page === "watchlist" && watchlist.size ? rows.filter(isWatched) : emptyOrders;
+  const watchedRows = useMemo(() => watchlist.size ? rows.filter(isWatched) : emptyOrders, [rows, watchlist]);
+  const [today, setToday] = useState(() => deliveryWindow().today);
+  useEffect(() => {
+    const timer = setInterval(() => setToday(deliveryWindow().today), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const overdue = watchedRows.filter(order => deadline(getFollowUp(order), today) === "overdue").length;
   const shown = useMemo(() => rows.filter(
     (order) =>
       (filter === "all" || order.level === ({ high: "Yüksek", medium: "Orta", low: "Düşük" }[filter])) &&
@@ -210,7 +218,7 @@ function App() {
           <button className={`nav ${page === "schedule" ? "active" : ""}`} aria-current={page === "schedule" ? "page" : undefined} onClick={() => navigate("schedule")}>▦ {t.deliveryPlan}</button>
           <button className={`nav ${page === "trends" ? "active" : ""}`} aria-current={page === "trends" ? "page" : undefined} onClick={() => navigate("trends")}>⌁ {t.trends}</button>
           <button className={`nav ${page === "segments" ? "active" : ""}`} aria-current={page === "segments" ? "page" : undefined} onClick={() => navigate("segments")}>▤ {t.segments}</button>
-          <button className={`nav ${page === "watchlist" ? "active" : ""}`} aria-current={page === "watchlist" ? "page" : undefined} onClick={() => navigate("watchlist")}>☆ {t.watchlist}</button>
+          <button className={`nav ${page === "watchlist" ? "active" : ""}`} aria-current={page === "watchlist" ? "page" : undefined} onClick={() => navigate("watchlist")}>☆ {t.watchlist} {overdue > 0 && <span className="late-count" title={t.overdue} aria-label={t.overdue}>{overdue}</span>}</button>
           <button className={`nav ${page === "interventions" ? "active" : ""}`} aria-current={page === "interventions" ? "page" : undefined} onClick={() => navigate("interventions")}>{t.interventions}</button>
         </nav>
         <nav className="sidebar-nav" aria-label={t.corporateNavigation}>
@@ -272,9 +280,11 @@ function App() {
           {page === "segments" && <SegmentsPage t={t} rows={rows} onSelectOrder={openOrder} />}
           {page === "watchlist" && <WatchlistPage
             t={t} rows={watchedRows} onSelectOrder={openOrder} onRemove={toggleWatch}
-            getFollowUp={getFollowUp} onUpdate={updateFollowUp}
+            getFollowUp={getFollowUp} onUpdate={updateFollowUp} today={today}
           />}
           {page === "interventions" && <InterventionsPage
+            onTrack={orders => setWatchlist(previous => addMissing(previous, orders, orderKey, defaultFollowUp))}
+            onView={() => navigate("watchlist")}
             t={t} rows={rows} riskChanges={riskChanges} getFollowUp={getFollowUp} onSelectOrder={openOrder}
           />}
         </>}

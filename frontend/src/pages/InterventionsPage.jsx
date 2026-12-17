@@ -4,7 +4,7 @@ import { deliveryWindow } from "../deliveryDates.js";
 const pageSize = 15;
 const pct = (risk) => `${Math.round(risk * 100)}%`;
 
-function OrderTable({ t, title, description, headers, items, emptyMessage, renderRow }) {
+function OrderTable({ t, title, description, headers, items, emptyMessage, renderRow, children }) {
   const [page, setPage] = useState(1);
   const pageCount = Math.ceil(items.length / pageSize);
   const currentPage = Math.min(page, pageCount || 1);
@@ -15,6 +15,7 @@ function OrderTable({ t, title, description, headers, items, emptyMessage, rende
       <div><h2>{title}</h2><p>{description}</p></div>
       <span className="pill">{items.length} {t.orderCount}</span>
     </div>
+    {children}
     {items.length ? <div className="table-wrap">
       <table>
         <thead><tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr></thead>
@@ -29,7 +30,7 @@ function OrderTable({ t, title, description, headers, items, emptyMessage, rende
   </section>;
 }
 
-export default function InterventionsPage({ t, rows, riskChanges, getFollowUp, onSelectOrder }) {
+export default function InterventionsPage({ t, rows, riskChanges, getFollowUp, onSelectOrder, onTrack, onView }) {
   const { today, weekEnd } = deliveryWindow();
   const queue = rows
     .filter((order) => order.level === "Yüksek" && getFollowUp(order)?.status !== "resolved")
@@ -37,6 +38,7 @@ export default function InterventionsPage({ t, rows, riskChanges, getFollowUp, o
     .filter(({ date }) => date < weekEnd)
     .sort((a, b) => a.date.localeCompare(b.date) || b.order.risk - a.order.risk);
 
+  const missing = queue.map(item => item.order).filter(order => !getFollowUp(order));
   return <div className="interventions">
     <OrderTable
       t={t} title={t.interventionQueue} description={t.interventionQueueHint}
@@ -46,9 +48,16 @@ export default function InterventionsPage({ t, rows, riskChanges, getFollowUp, o
         <td><b>{order.order_id}</b></td>
         <td>{date}{date < today && <small>{t.pastDeliveryDates}</small>}</td>
         <td>{pct(order.risk)}</td>
-        <td><button onClick={() => onSelectOrder(order)}>{t.inspect}</button></td>
+        <td><button onClick={() => onSelectOrder(order)}>{t.inspect}</button>
+          {getFollowUp(order) ? <button onClick={onView}>{getFollowUp(order).owner || t.tracked} ↗</button>
+            : <button onClick={() => onTrack([order])}>+ {t.watchOrder}</button>}</td>
       </tr>}
-    />
+    >
+      {!!queue.length && <div className="task-tools">
+        {!!missing.length && <button onClick={() => onTrack(missing)}>{t.trackQueue} ({missing.length})</button>}
+        <button onClick={onView}>{t.watchlist} ↗</button>
+      </div>}
+    </OrderTable>
     <OrderTable
       t={t} title={t.riskChanges} description={t.riskChangesHint}
       headers={[t.order, t.riskTransition, t.previousRiskScore, t.riskScore, t.orderActions]}
