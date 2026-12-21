@@ -18,6 +18,27 @@ export default function OverviewPage({
   const explanation = selected && orderResult?.order === selected && orderResult.language === language
     ? orderResult.output : null;
   const [pagination, setPagination] = useState(null);
+  const inspectRef = useRef(null);
+  const detailRef = useRef(null);
+  const activeFilters = query || dateFrom || dateTo || filter !== "all" || sortBy !== "risk";
+
+  function resetFilters() {
+    setQuery("");
+    setDateFrom("");
+    setDateTo("");
+    setFilter("all");
+    setSortBy("risk");
+  }
+
+  function showDetail() {
+    detailRef.current.focus({ preventScroll: true });
+    detailRef.current.scrollIntoView({ block: "start" });
+  }
+
+  useEffect(() => {
+    if (selected) showDetail();
+  }, [selected]);
+
   const tableRef = useRef(null);
   const orderPage = pagination?.orders === shown ? pagination.page : 1;
   const pageCount = Math.ceil(shown.length / pageSize);
@@ -123,10 +144,13 @@ export default function OverviewPage({
       <section className="panel orders">
         <div className="panel-head">
           <div><h2>{t.orderRadar}</h2><p>{t.sortHint}</p></div>
-          <span className="pill">{shown.length} {t.orderCount}</span>
+          <div className="results-tools">
+            {activeFilters && <button onClick={resetFilters}>{t.resetFilters}</button>}
+            <span className="pill" role="status">{shown.length} / {rows.length} {t.orderCount}</span>
+          </div>
         </div>
         <div className="filters">
-          <label className="filter-field search-filter"><span>{t.search}</span><input aria-label={t.search} placeholder={t.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+          <label className="filter-field search-filter"><span>{t.search}</span><input aria-label={t.search} type="search" placeholder={t.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
           <label className="filter-field risk-filter"><span>{t.riskFilter}</span><select aria-label={t.riskFilter} value={filter} onChange={(event) => setFilter(event.target.value)}>
             {["all", "high", "medium", "low"].map((value) => <option key={value} value={value}>{t[value]}</option>)}
           </select></label>
@@ -137,16 +161,20 @@ export default function OverviewPage({
           </select></label>
           <button className="export filter-export" disabled={!shown.length} onClick={exportRows}>{t.exportCsv}</button>
         </div>
-        <div className="table-wrap" ref={tableRef}>
+        <div className="table-wrap" ref={tableRef} tabIndex={-1}>
           <table>
             <thead><tr><th>{t.order}</th><th>{t.distance}</th><th>{t.riskScore}</th><th>{t.level}</th><th /></tr></thead>
             <tbody>{visibleOrders.map((order) => (
-              <tr key={order.order_id}>
-                <td><b>{order.order_id}</b><small>{order.order_date}</small></td>
-                <td>{order.distance_km} km</td>
-                <td><div className="risk"><div className="track"><div style={{ width: pct(order.risk) }} /></div>{pct(order.risk)}</div></td>
-                <td><span className={`badge ${order.level === "Yüksek" ? "high" : order.level === "Orta" ? "medium" : "low"}`}>{t[order.level === "Yüksek" ? "high" : order.level === "Orta" ? "medium" : "low"]}</span></td>
-                <td><button disabled={busy} onClick={() => setSelected(order)}>{t.inspect}</button></td>
+              <tr key={order.order_id} className={selected === order ? "current-order" : undefined}>
+                <td data-label={t.order}><b>{order.order_id}</b><small>{order.order_date}</small></td>
+                <td data-label={t.distance}>{order.distance_km} km</td>
+                <td data-label={t.riskScore}><div className="risk"><div className="track"><div style={{ width: pct(order.risk) }} /></div>{pct(order.risk)}</div></td>
+                <td data-label={t.level}><span className={`badge ${order.level === "Yüksek" ? "high" : order.level === "Orta" ? "medium" : "low"}`}>{t[order.level === "Yüksek" ? "high" : order.level === "Orta" ? "medium" : "low"]}</span></td>
+                <td className="row-actions"><button disabled={busy} onClick={(event) => {
+                  inspectRef.current = event.currentTarget;
+                  if (selected === order) showDetail();
+                  else setSelected(order);
+                }}>{t.inspect}</button></td>
               </tr>
             ))}</tbody>
           </table>
@@ -158,7 +186,8 @@ export default function OverviewPage({
           <button disabled={orderPage === pageCount} onClick={() => setPagination({ orders: shown, page: orderPage + 1 })}>{t.nextPage}</button>
         </nav>}
       </section>
-      <section className="panel detail">
+      <section className="panel detail" ref={detailRef} tabIndex={-1} aria-label={t.insight}>
+        {selected && <button className="back-orders" onClick={() => (inspectRef.current?.isConnected ? inspectRef.current : tableRef.current).focus()}>↑ {t.orderRadar}</button>}
         <small className="accent">{t.insight}</small>
         <h2>{selected?.order_id || t.discover}</h2>
         {selected ? <>

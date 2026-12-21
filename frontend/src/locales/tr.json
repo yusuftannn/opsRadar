@@ -47,6 +47,7 @@
   "watchlistEmpty": "Mevcut veride takip edilen sipariş yok. Sipariş detayından takibe ekleyebilirsiniz.",
   "watchOrder": "Takibe ekle",
   "unwatchOrder": "Takipten çıkar",
+  "resetFilters": "Filtreleri sıfırla",
   "orderActions": "İşlemler",
   "pageNavigation": "Sayfa gezinme",
   "corporateNavigation": "Kurumsal sayfalar",

@@ -45,7 +45,7 @@ export default function WatchlistPage({ t, rows, onSelectOrder, onRemove, getFol
       <button disabled={!visible.length} onClick={download}>{t.exportCsv} ({visible.length})</button>
     </div>
     {!visible.length && <p className="empty">{t.noTasks}</p>}
-    <div className="table-wrap">
+    <div className="table-wrap watchlist-table">
       <table>
         <thead><tr><th>{t.order}</th><th>{t.riskScore}</th><th>{t.followUpStatus}</th><th>{t.owner} / {t.due}</th><th>{t.followUpNote}</th><th colSpan="2">{t.orderActions}</th></tr></thead>
         <tbody>{visible.map((order) => {
@@ -54,9 +54,9 @@ export default function WatchlistPage({ t, rows, onSelectOrder, onRemove, getFol
           const warning = deadline(task, today);
           return (
             <tr key={order.order_id}>
-              <td><b>{order.order_id}</b><small>{order.order_date}</small></td>
-              <td>{Math.round(order.risk * 100)}%</td>
-              <td>
+              <td data-label={t.order}><b>{order.order_id}</b><small>{order.order_date}</small></td>
+              <td data-label={t.riskScore}>{Math.round(order.risk * 100)}%</td>
+              <td data-label={t.followUpStatus}>
                 <select aria-label={`${order.order_id} · ${t.followUpStatus}`} value={status}
                   onChange={(event) => onUpdate(order, { status: event.target.value })}>
                   <option value="pending">{t.followUpPending}</option>
@@ -64,7 +64,7 @@ export default function WatchlistPage({ t, rows, onSelectOrder, onRemove, getFol
                   <option value="resolved">{t.followUpResolved}</option>
                 </select>
               </td>
-              <td>
+              <td data-label={t.owner + " / " + t.due}>
                 <div className="task-fields">
                   <input onFocus={() => setEditing(order)} onBlur={() => setEditing(null)} value={owner} placeholder={t.owner} maxLength={80}
                     aria-label={order.order_id + " · " + t.owner}
@@ -74,13 +74,13 @@ export default function WatchlistPage({ t, rows, onSelectOrder, onRemove, getFol
                   {warning && <strong className={warning}>{t[warning]}</strong>}
                 </div>
               </td>
-              <td>
+              <td data-label={t.followUpNote}>
                 <textarea className="follow-up-note" rows={2} maxLength={500}
                   aria-label={`${order.order_id} · ${t.followUpNote}`}
                   value={note} onChange={(event) => onUpdate(order, { note: event.target.value })} />
               </td>
-              <td><button onClick={() => onSelectOrder(order)}>{t.inspect}</button></td>
-              <td><button aria-label={`${order.order_id} – ${t.unwatchOrder}`} onClick={() => onRemove(order)}>{t.unwatchOrder}</button></td>
+              <td className="row-actions"><button onClick={() => onSelectOrder(order)}>{t.inspect}</button></td>
+              <td className="row-actions"><button aria-label={`${order.order_id} – ${t.unwatchOrder}`} onClick={() => onRemove(order)}>{t.unwatchOrder}</button></td>
             </tr>
           );
         })}</tbody>

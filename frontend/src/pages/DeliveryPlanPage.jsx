@@ -86,8 +86,8 @@ export default function DeliveryPlanPage({ t, rows, onSelectOrder, busy, languag
           const expanded = expandedDate === day.date;
           const visibleOrders = expanded ? day.orders : day.orders.slice(0, 5);
           return <tr key={day.date}>
-            <td><b>{day.date}</b></td><td>{day.orders.length}</td><td><span className="badge high">{day.high}</span></td><td>{pct(day.riskTotal / day.orders.length)}</td>
-            <td>
+            <td data-label={t.expectedDelivery}><b>{day.date}</b></td><td data-label={t.orderCount}>{day.orders.length}</td><td data-label={t.highRisk}><span className="badge high">{day.high}</span></td><td data-label={t.averageRisk}>{pct(day.riskTotal / day.orders.length)}</td>
+            <td data-label={t.orders}>
               <div className="schedule-orders" id={`delivery-orders-${day.date}`}>
                 {visibleOrders.map((order) => <button key={order.order_id} onClick={() => onSelectOrder(order)}>{order.order_id} · {pct(order.risk)}</button>)}
               </div>

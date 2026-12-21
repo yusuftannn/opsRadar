@@ -16,7 +16,7 @@ function OrderTable({ t, title, description, headers, items, emptyMessage, rende
       <span className="pill">{items.length} {t.orderCount}</span>
     </div>
     {children}
-    {items.length ? <div className="table-wrap">
+    {items.length ? <div className="table-wrap interventions-table">
       <table>
         <thead><tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr></thead>
         <tbody>{items.slice(start, start + pageSize).map(renderRow)}</tbody>
@@ -45,10 +45,10 @@ export default function InterventionsPage({ t, rows, riskChanges, getFollowUp, o
       headers={[t.order, t.expectedDelivery, t.riskScore, t.orderActions]}
       items={queue} emptyMessage={t.emptyInterventionQueue}
       renderRow={({ order, date }) => <tr key={order.order_id}>
-        <td><b>{order.order_id}</b></td>
-        <td>{date}{date < today && <small>{t.pastDeliveryDates}</small>}</td>
-        <td>{pct(order.risk)}</td>
-        <td><button onClick={() => onSelectOrder(order)}>{t.inspect}</button>
+        <td data-label={t.order}><b>{order.order_id}</b></td>
+        <td data-label={t.expectedDelivery}>{date}{date < today && <small>{t.pastDeliveryDates}</small>}</td>
+        <td data-label={t.riskScore}>{pct(order.risk)}</td>
+        <td className="row-actions"><button onClick={() => onSelectOrder(order)}>{t.inspect}</button>
           {getFollowUp(order) ? <button onClick={onView}>{getFollowUp(order).owner || t.tracked} ↗</button>
             : <button onClick={() => onTrack([order])}>+ {t.watchOrder}</button>}</td>
       </tr>}
@@ -63,11 +63,11 @@ export default function InterventionsPage({ t, rows, riskChanges, getFollowUp, o
       headers={[t.order, t.riskTransition, t.previousRiskScore, t.riskScore, t.orderActions]}
       items={riskChanges ?? []} emptyMessage={riskChanges ? t.noRiskChanges : t.riskChangesUnavailable}
       renderRow={({ order, previous, enteredHighRisk }) => <tr key={order.order_id}>
-        <td><b>{order.order_id}</b></td>
-        <td>{enteredHighRisk ? t.enteredHighRisk : t.leftHighRisk}</td>
-        <td>{pct(previous.risk)}</td>
-        <td>{pct(order.risk)}</td>
-        <td><button onClick={() => onSelectOrder(order)}>{t.inspect}</button></td>
+        <td data-label={t.order}><b>{order.order_id}</b></td>
+        <td data-label={t.riskTransition}>{enteredHighRisk ? t.enteredHighRisk : t.leftHighRisk}</td>
+        <td data-label={t.previousRiskScore}>{pct(previous.risk)}</td>
+        <td data-label={t.riskScore}>{pct(order.risk)}</td>
+        <td className="row-actions"><button onClick={() => onSelectOrder(order)}>{t.inspect}</button></td>
       </tr>}
     />
   </div>;

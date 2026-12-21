@@ -114,11 +114,20 @@ function App() {
 
   useEffect(() => {
     if (!menuOpen) return undefined;
+    const trigger = document.querySelector(".mobile-menu-toggle");
+    const desktop = window.matchMedia("(min-width: 761px)");
+    const close = () => setMenuOpen(false);
+    desktop.addEventListener("change", close);
+    document.querySelector(".close-menu").focus();
     function closeOnEscape(event) {
       if (event.key === "Escape") setMenuOpen(false);
     }
     window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      desktop.removeEventListener("change", close);
+      trigger.focus({ preventScroll: true });
+    };
   }, [menuOpen]);
 
   async function refresh(compareWithCurrent = false) {
@@ -169,7 +178,7 @@ function App() {
       (filter === "all" || order.level === ({ high: "Yüksek", medium: "Orta", low: "Düşük" }[filter])) &&
       (!dateFrom || order.order_date >= dateFrom) &&
       (!dateTo || order.order_date <= dateTo) &&
-      order.order_id.toLowerCase().includes(query.toLowerCase()),
+      order.order_id.toLowerCase().includes(query.trim().toLowerCase()),
   ).sort((a, b) => {
     if (sortBy === "date-newest") return b.order_date.localeCompare(a.order_date);
     if (sortBy === "date-oldest") return a.order_date.localeCompare(b.order_date);
@@ -193,6 +202,7 @@ function App() {
   const isCorporatePage = ["corporate", "about", "contact", "privacy", "terms"].includes(page);
 
   function navigate(nextPage) {
+    window.scrollTo(0, 0);
     setPage(nextPage);
     setMenuOpen(false);
     setSelected(null);
@@ -206,6 +216,7 @@ function App() {
   return (
     <div className="shell">
       <aside id="page-sidebar" className={menuOpen ? "sidebar sidebar-open" : "sidebar"} aria-label={t.pageNavigation}>
+        <button className="close-menu" onClick={() => setMenuOpen(false)} aria-label={t.closeMenu}>×</button>
         <div className="brand"><span className="logo">◎</span> operasyon<span>radar</span></div>
         <div className="language-switch" role="group" aria-label={language === "en" ? "Language" : "Dil"}>
           <button className={language === "tr" ? "selected" : ""} onClick={() => setLanguage("tr")} aria-pressed={language === "tr"}>TR</button>
@@ -219,7 +230,7 @@ function App() {
           <button className={`nav ${page === "trends" ? "active" : ""}`} aria-current={page === "trends" ? "page" : undefined} onClick={() => navigate("trends")}>⌁ {t.trends}</button>
           <button className={`nav ${page === "segments" ? "active" : ""}`} aria-current={page === "segments" ? "page" : undefined} onClick={() => navigate("segments")}>▤ {t.segments}</button>
           <button className={`nav ${page === "watchlist" ? "active" : ""}`} aria-current={page === "watchlist" ? "page" : undefined} onClick={() => navigate("watchlist")}>☆ {t.watchlist} {overdue > 0 && <span className="late-count" title={t.overdue} aria-label={t.overdue}>{overdue}</span>}</button>
-          <button className={`nav ${page === "interventions" ? "active" : ""}`} aria-current={page === "interventions" ? "page" : undefined} onClick={() => navigate("interventions")}>{t.interventions}</button>
+          <button className={`nav ${page === "interventions" ? "active" : ""}`} aria-current={page === "interventions" ? "page" : undefined} onClick={() => navigate("interventions")}>✓ {t.interventions}</button>
         </nav>
         <nav className="sidebar-nav" aria-label={t.corporateNavigation}>
           <button className={`nav ${isCorporatePage ? "active" : ""}`} aria-current={isCorporatePage ? "page" : undefined} onClick={() => navigate("corporate")}>◎ {t.corporate}</button>
@@ -227,7 +238,7 @@ function App() {
         <div className="aside-note">{t.local}<br /><strong>React + Python + Ollama</strong></div>
       </aside>
       {menuOpen && <button className="sidebar-backdrop" aria-label={t.closeMenu} onClick={() => setMenuOpen(false)} />}
-      <main>
+      <main inert={menuOpen}>
         <header>
           <div className="page-heading">
             <button

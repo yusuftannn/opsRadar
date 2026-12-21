@@ -77,7 +77,7 @@ export default function TrendsPage({ t, rows }) {
         <table>
           <thead><tr><th>{t.weekStarting}</th><th>{t.orderCount}</th><th>{t.highRisk}</th><th>{t.averageRisk}</th></tr></thead>
           <tbody>{weeks.map((week) => <tr key={week.start}>
-            <td><b>{week.start}</b></td><td>{week.count}</td><td><span className="badge high">{week.high}</span></td><td>{pct(week.averageRisk)}</td>
+            <td data-label={t.weekStarting}><b>{week.start}</b></td><td data-label={t.orderCount}>{week.count}</td><td data-label={t.highRisk}><span className="badge high">{week.high}</span></td><td data-label={t.averageRisk}>{pct(week.averageRisk)}</td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="empty">{t.noTrendData}</p>}

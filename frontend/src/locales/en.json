@@ -47,6 +47,7 @@
   "watchlistEmpty": "No watched orders in the current dataset. You can add orders from their details.",
   "watchOrder": "Add to watchlist",
   "unwatchOrder": "Remove from watchlist",
+  "resetFilters": "Reset filters",
   "orderActions": "Actions",
   "pageNavigation": "Page navigation",
   "corporateNavigation": "Corporate pages",
