@@ -1445,3 +1445,19 @@ button:disabled { cursor: default; }
   .importance-row { font-size: 12px; }
   .sidebar .language-switch { clear: both; }
 }
+
+.diagnostics { margin-top: 18px; }
+.diagnostics input[type="range"] {
+  width: 100%;
+  margin: 16px 0 8px;
+  accent-color: #287458;
+}
+.diagnostics table { margin-top: 14px; white-space: normal; }
+.diagnostics :is(th, td) { padding: 10px 4px; text-align: right; }
+.diagnostics :is(th, td):first-child { text-align: left; }
+.diagnostics .priority-item > span { min-width: 0; overflow-wrap: anywhere; }
+.diagnostics .priority-item small { white-space: normal; }
+@media (max-width: 420px) {
+  .diagnostics table { font-size: 11px; }
+  .diagnostics :is(th, td) { padding-inline: 2px; }
+}

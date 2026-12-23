@@ -53,6 +53,39 @@ def validate(df, training=False):
         raise ValueError(' | '.join(f'Kayıt {i}, {field}: {reason}' for i, field, reason in sorted(errors)[:5]))
     return df
 
+def model_diagnostics(train, actual, probabilities):
+    # Match the four-decimal scores published for open orders.
+    scores = np.array([round(float(value), 4) for value in probabilities])
+    late = np.asarray(actual) == 1
+    thresholds = []
+    for percent in range(5, 101, 5):
+        alert = scores >= percent / 100
+        thresholds.append({
+            'percent': percent,
+            'hits': int((alert & late).sum()),
+            'false_alarms': int((alert & ~late).sum()),
+            'missed': int((~alert & late).sum()),
+        })
+
+    bands = []
+    for lower in range(0, 100, 20):
+        members = scores >= lower / 100
+        if lower < 80:
+            members &= scores < (lower + 20) / 100
+        count = int(members.sum())
+        bands.append({
+            'lower': lower, 'count': count,
+            'predicted': float(scores[members].mean()) if count else None,
+            'observed': float(late[members].mean()) if count else None,
+        })
+    return {
+        'thresholds': thresholds,
+        'bands': bands,
+        'ranges': {field: [float(train[field].min()), float(train[field].max())]
+                   for field in FEATURES},
+    }
+
+
 class Engine:
     def __init__(self): self.fit(demo_data(), 'sentetik demo')
     def fit(self, frame, source):
@@ -66,6 +99,7 @@ class Engine:
         model.fit(train[FEATURES], train.delayed)
         p = model.predict_proba(test[FEATURES])[:,1]
         metrics = {'accuracy': accuracy_score(test.delayed,p>=.5), 'precision': precision_score(test.delayed,p>=.5,zero_division=0), 'recall': recall_score(test.delayed,p>=.5,zero_division=0), 'roc_auc': roc_auc_score(test.delayed,p), 'brier': brier_score_loss(test.delayed,p), 'baseline_accuracy': float(max(test.delayed.mean(),1-test.delayed.mean())), 'train_rows':len(train), 'test_rows':len(test), 'source':source, 'threshold':.5, 'importance': dict(zip(FEATURES,model.feature_importances_.tolist()))}
+        metrics['diagnostics'] = model_diagnostics(train, test.delayed, p)
         # Publish only after all validation and fitting succeeds; evaluation model remains train-only.
         self.model, self.metrics = model, metrics
         self.orders = self.predict(demo_data(40,123).drop(columns='delayed')) if source=='sentetik demo' else []
@@ -82,6 +116,10 @@ class Engine:
             if row.distance_km>=900: clues.append('Teslimat mesafesi uzun.')
             if not clues: clues=['Bu sipariş için belirlenen eşiklerde belirgin bir operasyon sinyali yok.']
             item={f:float(row[f]) for f in FEATURES}
+            item['outside_range'] = [
+                field for field, (low, high) in self.metrics['diagnostics']['ranges'].items()
+                if not low <= item[field] <= high
+            ]
             item.update(order_id=str(row.order_id),order_date=row.order_date.strftime('%Y-%m-%d'),risk=round(float(p),4),level='Yüksek' if p>=.65 else 'Orta' if p>=.35 else 'Düşük',signals=clues)
             item['delivery_date'] = (row.order_date.date() + timedelta(days=int(row.promised_days))).isoformat()
             rows.append(item)

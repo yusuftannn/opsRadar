@@ -148,3 +148,29 @@ def test_csv_diagnostics_preserve_state():
     for content in ['a,a\n1,2', 'a,b\n1,2,3']:
         assert client.post('/api/orders', files={'file': ('bad.csv', content)}).status_code == 422
     assert client.get('/api/dashboard').json() == before
+
+
+def test_diagnostic_boundaries_and_missing_bands():
+    from engine import model_diagnostics
+    report = model_diagnostics(demo_data(4), [0, 1, 0, 1], [0, .2, .65, 1])
+    assert [band['count'] for band in report['bands']] == [1, 1, 0, 1, 1]
+    assert report['bands'][2]['observed'] is None
+    assert report['bands'][1]['observed'] == 1
+    assert report['bands'][3]['predicted'] == .65
+    assert next(row for row in report['thresholds'] if row['percent'] == 65) == {
+        'percent': 65, 'hits': 1, 'false_alarms': 1, 'missed': 1,
+    }
+
+
+def test_training_ranges_exclude_test_data():
+    engine = Engine()
+    frame = demo_data()
+    frame.loc[640:, 'quantity'] = 500
+    metrics = engine.fit(frame, 'test')
+    report = metrics['diagnostics']
+    assert report['ranges']['quantity'][1] == frame.iloc[:640].quantity.max()
+    assert sum(band['count'] for band in report['bands']) == metrics['test_rows']
+    orders = engine.predict(frame.iloc[[0, 640]])
+    assert {row['order_id']: row['outside_range'] for row in orders} == {
+        'ORD-1000': [], 'ORD-1640': ['quantity'],
+    }
