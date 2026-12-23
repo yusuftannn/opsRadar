@@ -261,6 +261,8 @@
   "dataToModel": "From data to model",
   "trainingHint": "Train on completed orders first, then analyze open orders.",
   "uploadTraining": "1. Upload training CSV",
+  "confirmOrders": "Replace the current {current} orders with {count} orders from this file?",
+  "undoOrders": "Undo last order upload",
   "uploadOrders": "2. Upload orders CSV",
   "trainingExample": "Training template ↓",
   "ordersExample": "Orders template ↓",

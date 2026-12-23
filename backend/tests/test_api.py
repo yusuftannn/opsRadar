@@ -113,3 +113,38 @@ def test_schedule_plan_without_orders():
     client.post('/api/train',files={'file':('data.csv',demo_data().to_csv(index=False),'text/csv')})
     response=client.post('/api/schedule-plan').json()
     assert response=={'source':'fallback','text':'Teslimat planı için açık sipariş bulunmuyor.'}
+
+
+def test_preview_commit_and_undo():
+    client.post('/api/demo')
+    before = client.get('/api/dashboard').json()
+    frame = demo_data(3).assign(order_id=['001', 'NA', 'A;B'])
+    files = {'file': ('orders.csv', frame.to_csv(index=False, sep=';', decimal=','))}
+    preview = client.post('/api/orders?preview=true', files=files).json()
+    assert preview['current'] == 40
+    assert preview['high'] + preview['medium'] + preview['low'] == preview['count'] == 3
+    assert client.get('/api/dashboard').json() == before
+    params = {'expected': preview['revision']}
+    assert client.post('/api/orders', params=params, files=files).status_code == 200
+    after = client.get('/api/dashboard').json()
+    assert after['can_undo']
+    assert {row['order_id'] for row in after['orders']} == {'001', 'NA', 'A;B'}
+    assert client.post('/api/orders', params=params, files=files).status_code == 409
+    assert client.post('/api/orders/undo', params=params).status_code == 409
+    assert client.post('/api/orders/undo', params={'expected': after['revision']}).status_code == 200
+    restored = client.get('/api/dashboard').json()
+    assert restored['orders'] == before['orders']
+    assert not restored['can_undo']
+
+
+def test_csv_diagnostics_preserve_state():
+    before = client.get('/api/dashboard').json()
+    frame = demo_data(2).assign(workload=[2, .2], order_date=['2024-01-01', 'bad'])
+    for path in ['/api/train', '/api/orders']:
+        response = client.post(path, files={'file': ('bad.csv', frame.to_csv(index=False))})
+        assert response.status_code == 422
+        detail = response.json()['detail']
+        assert 'Kayıt 1, workload' in detail and 'Kayıt 2, order_date' in detail
+    for content in ['a,a\n1,2', 'a,b\n1,2,3']:
+        assert client.post('/api/orders', files={'file': ('bad.csv', content)}).status_code == 422
+    assert client.get('/api/dashboard').json() == before

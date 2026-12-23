@@ -1,4 +1,6 @@
+import csv
 import io
+from uuid import uuid4
 import json
 import os
 from threading import RLock
@@ -7,13 +9,25 @@ import pandas as pd
 from fastapi import FastAPI, UploadFile, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from engine import Engine, demo_data
+from engine import Engine, demo_data, FEATURES
 from fastapi.responses import Response
 
 app = FastAPI(title='Operasyon Radar', version='0.1.0')
 app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173','http://127.0.0.1:5173'], allow_methods=['GET','POST'], allow_headers=['Content-Type'])
 engine = Engine()
 lock = RLock()
+revision = uuid4().hex
+previous_orders = None
+
+def update_revision(previous=None):
+    global revision, previous_orders
+    revision = uuid4().hex
+    previous_orders = previous
+
+def check_revision(expected):
+    if expected != revision:
+        raise HTTPException(409, 'Veriler değişti. Paneli yenileyip tekrar deneyin.')
+
 
 async def ollama_generate(prompt, num_predict=350):
     async with httpx.AsyncClient(timeout=90,trust_env=False) as client:
@@ -29,13 +43,34 @@ def csv_frame(file):
     raw = file.file.read(5*1024*1024+1)
     if len(raw)>5*1024*1024: raise HTTPException(413,'CSV en fazla 5 MB olmalı.')
     try:
-        return pd.read_csv(io.BytesIO(raw), encoding='utf-8-sig', converters={'order_id': str})
-    except (UnicodeError, ValueError):
-        raise HTTPException(422,'CSV okunamadı. UTF-8, virgülle ayrılmış dosya kullanın.')
+        content = raw.decode('utf-8-sig')
+        header = content.split('\n', 1)[0]
+        separator = ';' if header.count(';') > header.count(',') else ','
+        reader = csv.reader(io.StringIO(content, newline=''), delimiter=separator, strict=True)
+        columns = [name.strip() for name in next(reader)]
+        if not columns or '' in columns or len(set(columns)) != len(columns):
+            raise HTTPException(422, 'Sütun adları boş olamaz ve benzersiz olmalıdır.')
+        rows = []
+        for row in reader:
+            if not row:
+                continue
+            if len(row) != len(columns):
+                raise HTTPException(422, f'CSV satırı {reader.line_num}: {len(columns)} alan bekleniyor.')
+            if len(rows) >= 50000:
+                raise HTTPException(422, 'En fazla 50.000 kayıt yüklenebilir.')
+            rows.append(row)
+        frame = pd.DataFrame(rows, columns=columns)
+        if separator == ';':
+            for field in FEATURES + ['delayed']:
+                if field in frame and rows:
+                    frame[field] = frame[field].str.replace(',', '.', regex=False)
+        return frame
+    except (UnicodeError, csv.Error, StopIteration):
+        raise HTTPException(422, 'CSV okunamadı. UTF-8 ve virgül veya noktalı virgül kullanın.')
 
 @app.get('/api/dashboard')
 def dashboard():
-    with lock: return {'orders':engine.orders,'metrics':engine.metrics}
+    with lock: return {'orders':engine.orders,'metrics':engine.metrics, 'revision':revision, 'can_undo':previous_orders is not None}
 
 @app.get('/api/template/{kind}')
 def template(kind: str):
@@ -48,22 +83,48 @@ def template(kind: str):
 def train(file: UploadFile):
     df=csv_frame(file)
     try:
-        with lock: return engine.fit(df,'yüklenen CSV')
+        with lock:
+            metrics = engine.fit(df,'yüklenen CSV')
+            update_revision()
+            return metrics
     except (ValueError, TypeError, OverflowError) as e: raise HTTPException(422,str(e))
 
 @app.post('/api/orders')
-def orders(file: UploadFile):
-    df=csv_frame(file)
+def orders(file: UploadFile, preview: bool = False, expected: str | None = None):
+    df = csv_frame(file)
     try:
         with lock:
-            result=engine.predict(df)
-            engine.orders=result
-        return {'count':len(result)}
-    except (ValueError, TypeError, OverflowError) as e: raise HTTPException(422,str(e))
+            if expected is not None:
+                check_revision(expected)
+            result = engine.predict(df)
+            if preview:
+                return {
+                    'count': len(result), 'current': len(engine.orders), 'revision': revision,
+                    'high': sum(row['level'] == 'Yüksek' for row in result),
+                    'medium': sum(row['level'] == 'Orta' for row in result),
+                    'low': sum(row['level'] == 'Düşük' for row in result),
+                }
+            update_revision(engine.orders)
+            engine.orders = result
+        return {'count': len(result)}
+    except (ValueError, TypeError, OverflowError) as e:
+        raise HTTPException(422, str(e))
+
+@app.post('/api/orders/undo')
+def undo_orders(expected: str):
+    with lock:
+        check_revision(expected)
+        if previous_orders is None:
+            raise HTTPException(409, 'Geri alınabilecek yükleme yok.')
+        engine.orders = previous_orders
+        update_revision()
+        return {'count': len(engine.orders)}
 
 @app.post('/api/demo')
 def demo():
-    with lock: engine.fit(demo_data(),'sentetik demo')
+    with lock:
+        engine.fit(demo_data(),'sentetik demo')
+        update_revision()
     return {'ok':True}
 
 @app.post('/api/explain/{order_id:path}')

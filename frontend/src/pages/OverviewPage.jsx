@@ -7,7 +7,7 @@ const pageSize = 25;
 
 export default function OverviewPage({
   t, rows, shown, filter, setFilter, data, busy, language, selected,
-  setSelected, run, api, upload, query,
+  setSelected, run, api, upload, undoOrders, query,
   setQuery, dateFrom, setDateFrom, dateTo, setDateTo, sortBy, setSortBy,
   isWatched, onToggleWatch,
 }) {
@@ -222,6 +222,7 @@ export default function OverviewPage({
         <div className="actions">
           <label className={busy ? "disabled" : ""}>{t.uploadTraining}<input disabled={busy} type="file" accept=".csv" onChange={(event) => upload(event, "/train")} /></label>
           <label className={busy ? "disabled" : ""}>{t.uploadOrders}<input disabled={busy} type="file" accept=".csv" onChange={(event) => upload(event, "/orders")} /></label>
+          {data?.can_undo && <button disabled={busy} onClick={undoOrders}>{t.undoOrders}</button>}
           <a href="/api/template/training">{t.trainingExample}</a>
           <a href="/api/template/orders">{t.ordersExample}</a>
         </div>

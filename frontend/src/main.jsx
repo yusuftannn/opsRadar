@@ -160,7 +160,16 @@ function App() {
     run(async () => {
       const body = new FormData();
       body.append("file", file);
-      await api(path, { method: "POST", body }, language);
+      const options = { method: "POST", body };
+      if (path === "/orders") {
+        const preview = await api(path + "?preview=true&expected=" + data.revision, options, language);
+        const distribution = [ "high", "medium", "low" ]
+          .map(level => t[level] + " " + preview[level]).join(" · ");
+        const message = t.confirmOrders.replace("{current}", preview.current).replace("{count}", preview.count);
+        if (!window.confirm([file.name, distribution, message].join("\n\n"))) return;
+        path += "?expected=" + preview.revision;
+      }
+      await api(path, options, language);
       await refresh(true);
     });
   }
@@ -280,7 +289,12 @@ function App() {
             t={t} rows={rows} shown={shown} filter={filter} setFilter={setFilter}
             data={data} busy={busy} language={language} selected={selected}
             setSelected={setSelected}
-            run={run} api={api} upload={upload} query={query} setQuery={setQuery}
+            run={run} api={api} upload={upload}
+            undoOrders={() => run(async () => {
+              await api("/orders/undo?expected=" + data.revision, { method: "POST" }, language);
+              await refresh(true);
+            })}
+            query={query} setQuery={setQuery}
             dateFrom={dateFrom} setDateFrom={setDateFrom} dateTo={dateTo} setDateTo={setDateTo}
             sortBy={sortBy} setSortBy={setSortBy}
             isWatched={isWatched} onToggleWatch={toggleWatch}

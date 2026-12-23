@@ -261,6 +261,8 @@
   "dataToModel": "Veriden modele",
   "trainingHint": "Önce tamamlanmış siparişlerle eğit, ardından açık siparişleri analiz et.",
   "uploadTraining": "1. Eğitim CSV’si yükle",
+  "confirmOrders": "Mevcut {current} siparişin yerine dosyadaki {count} sipariş yüklensin mi?",
+  "undoOrders": "Son sipariş yüklemesini geri al",
   "uploadOrders": "2. Sipariş CSV’si yükle",
   "trainingExample": "Eğitim örneği ↓",
   "ordersExample": "Sipariş örneği ↓",

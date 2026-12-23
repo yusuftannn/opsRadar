@@ -19,25 +19,38 @@ def validate(df, training=False):
     missing = set(required)-set(df.columns)
     if missing: raise ValueError('Eksik sütunlar: '+', '.join(sorted(missing)))
     if len(df)==0 or len(df)>50000: raise ValueError('1–50.000 satır gereklidir.')
-    df = df.copy()
-    if df[required].isna().any().any(): raise ValueError('Gerekli alanlar boş olamaz.')
-    df['order_id'] = df.order_id.astype(str)
-    if df.order_id.str.strip().eq('').any() or df.order_id.str.len().gt(100).any() or df.order_id.duplicated().any():
-        raise ValueError('Sipariş kimlikleri boş olamaz, benzersiz ve en fazla 100 karakter olmalı.')
-    df['order_date'] = pd.to_datetime(df.order_date, errors='raise', utc=True)
-    for f in FEATURES:
-        df[f] = pd.to_numeric(df[f], errors='raise')
-        if not np.isfinite(df[f]).all() or (df[f]<0).any(): raise ValueError(f'{f}: sonlu, negatif olmayan sayı gerekli.')
-    if ((df.supplier_delay_rate>1)|(df.workload>1)).any(): raise ValueError('supplier_delay_rate ve workload 0–1 arasında olmalı.')
-    if (df.promised_days<=0).any() or (df.quantity<=0).any(): raise ValueError('quantity ve promised_days sıfırdan büyük olmalı.')
-    if df.order_date.isna().any():
-        raise ValueError('order_date: geçerli bir tarih gerekli.')
-    remaining_days = df.order_date.map(lambda timestamp: (date.max - timestamp.date()).days)
-    if (np.floor(df.promised_days) > remaining_days).any():
-        raise ValueError('promised_days: teslimat tarihi 9999-12-31 sonrasına geçemez.')
+    df = df.reset_index(drop=True).copy()
+    errors = []
+
+    def report(mask, field, reason):
+        for index in df.index[mask][:5]:
+            errors.append((index + 1, field, reason))
+
+    ids = df.order_id.fillna('').astype(str)
+    df['order_id'] = ids
+    report(ids.str.strip().eq('') | ids.str.len().gt(100), 'order_id', '1–100 karakter gerekli')
+    report(ids.duplicated(), 'order_id', 'tekrarlanan kimlik')
+    df['order_date'] = pd.to_datetime(df.order_date.astype(str), errors='coerce', utc=True, format='ISO8601')
+    report(df.order_date.isna(), 'order_date', 'geçerli ISO tarihi gerekli')
+    for field in FEATURES:
+        values = pd.to_numeric(df[field], errors='coerce')
+        df[field] = values
+        invalid = ~np.isfinite(values) | (values < 0)
+        reason = 'sonlu, negatif olmayan sayı gerekli'
+        if field in ('supplier_delay_rate', 'workload'):
+            invalid |= values > 1
+            reason = '0–1 arasında sayı gerekli'
+        elif field in ('quantity', 'promised_days'):
+            invalid |= values == 0
+            reason = 'pozitif sayı gerekli'
+        report(invalid, field, reason)
+    remaining = df.order_date.map(lambda ts: (date.max - ts.date()).days if pd.notna(ts) else np.nan)
+    report(np.floor(df.promised_days) > remaining, 'promised_days', 'teslimat tarihi 9999-12-31 sonrasına geçemez')
     if training:
-        df['delayed'] = pd.to_numeric(df.delayed, errors='raise')
-        if not df.delayed.isin([0,1]).all(): raise ValueError('delayed yalnızca 0 veya 1 olmalı.')
+        df['delayed'] = pd.to_numeric(df.delayed, errors='coerce')
+        report(~df.delayed.isin([0, 1]), 'delayed', '0 veya 1 gerekli')
+    if errors:
+        raise ValueError(' | '.join(f'Kayıt {i}, {field}: {reason}' for i, field, reason in sorted(errors)[:5]))
     return df
 
 class Engine:
