@@ -174,3 +174,36 @@ def test_training_ranges_exclude_test_data():
     assert {row['order_id']: row['outside_range'] for row in orders} == {
         'ORD-1000': [], 'ORD-1640': ['quantity'],
     }
+
+
+def test_merge_preview_commit_undo():
+    client.post('/api/demo')
+    before = client.get('/api/dashboard').json()
+    frame = demo_data(2).assign(order_id=['ORD-1000', '001'], quantity=200)
+    files = {'file': ('orders.csv', frame.to_csv(index=False))}
+    params = {'mode': 'merge', 'expected': before['revision']}
+    preview = client.post('/api/orders', params=dict(params, preview=True), files=files).json()
+    assert [preview[k] for k in ('added', 'updated', 'removed', 'unchanged')] == [1, 1, 0, 39]
+    assert preview['count'] == 41 and preview['outside_range'] >= 2
+    assert client.get('/api/dashboard').json() == before
+    assert client.post('/api/orders', params=params, files=files).json()['count'] == 41
+    after = client.get('/api/dashboard').json()
+    assert [r['risk'] for r in after['orders']] == sorted((r['risk'] for r in after['orders']), reverse=True)
+    assert sum(r['quantity'] == 200 for r in after['orders']) == 2
+    assert client.post('/api/orders/undo', params={'expected': after['revision']}).is_success
+    assert client.get('/api/dashboard').json()['orders'] == before['orders']
+
+
+def test_rescore_and_stale_writes():
+    client.post('/api/demo')
+    before = client.get('/api/dashboard').json()
+    files = {'file': ('training.csv', demo_data(seed=87).to_csv(index=False))}
+    params = {'expected': before['revision']}
+    assert client.post('/api/train', params=dict(params, keep_orders=True), files=files).is_success
+    after = client.get('/api/dashboard').json()
+    assert {r['order_id'] for r in after['orders']} == {r['order_id'] for r in before['orders']}
+    assert after['orders'] != before['orders']
+    assert not after['can_undo']
+    assert client.post('/api/train', params=params, files=files).status_code == 409
+    assert client.post('/api/demo', params=params).status_code == 409
+    assert client.get('/api/dashboard').json() == after

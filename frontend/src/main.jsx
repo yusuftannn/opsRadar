@@ -153,7 +153,7 @@ function App() {
     }
   }
 
-  function upload(event, path) {
+  function upload(event, path, preserve = false) {
     const file = event.target.files[0];
     event.target.value = "";
     if (!file) return;
@@ -162,12 +162,20 @@ function App() {
       body.append("file", file);
       const options = { method: "POST", body };
       if (path === "/orders") {
-        const preview = await api(path + "?preview=true&expected=" + data.revision, options, language);
+        path += "?mode=" + (preserve ? "merge" : "replace");
+        const preview = await api(path + "&preview=true&expected=" + data.revision, options, language);
         const distribution = [ "high", "medium", "low" ]
           .map(level => t[level] + " " + preview[level]).join(" · ");
-        const message = t.confirmOrders.replace("{current}", preview.current).replace("{count}", preview.count);
-        if (!window.confirm([file.name, distribution, message].join("\n\n"))) return;
-        path += "?expected=" + preview.revision;
+        const changes = ["added", "updated", "removed", "unchanged", "outside_range"]
+          .map(key => t[key] + " " + preview[key]).join("\n");
+        const message = (preserve ? t.confirmMerge : t.confirmOrders)
+          .replace("{current}", preview.current).replace("{count}", preview.count);
+        if (!window.confirm([file.name, changes, distribution, message].join("\n\n"))) return;
+        path += "&expected=" + preview.revision;
+      } else {
+        const effect = preserve ? t.rescoreOrders : t.clearOrders;
+        if (!window.confirm([file.name, effect + " (" + data.orders.length + ")", t.confirmTraining].join("\n\n"))) return;
+        path += "?keep_orders=" + preserve + "&expected=" + data.revision;
       }
       await api(path, options, language);
       await refresh(true);
@@ -270,8 +278,9 @@ function App() {
               <button className={language === "tr" ? "selected" : ""} onClick={() => setLanguage("tr")} aria-pressed={language === "tr"}>TR</button>
               <button className={language === "en" ? "selected" : ""} onClick={() => setLanguage("en")} aria-pressed={language === "en"}>EN</button>
             </div>
-            {!isCorporatePage && <button disabled={busy} onClick={() => run(async () => {
-              await api("/demo", { method: "POST" }, language);
+            {!isCorporatePage && <button disabled={busy || !data} onClick={() => run(async () => {
+              if (!window.confirm(t.confirmDemo)) return;
+              await api("/demo?expected=" + data.revision, { method: "POST" }, language);
               await refresh();
             })}>{t.refreshDemo}</button>}
           </div>

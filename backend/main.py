@@ -1,4 +1,6 @@
 import csv
+from copy import copy
+from typing import Literal
 import io
 from uuid import uuid4
 import json
@@ -80,25 +82,52 @@ def template(kind: str):
     return Response(df.to_csv(index=False),media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{kind}.csv"'})
 
 @app.post('/api/train')
-def train(file: UploadFile):
+def train(file: UploadFile, keep_orders: bool = False, expected: str | None = None):
+    global engine
     df=csv_frame(file)
     try:
         with lock:
-            metrics = engine.fit(df,'yüklenen CSV')
+            if expected is not None:
+                check_revision(expected)
+            snapshot = revision
+            candidate = copy(engine)
+            current = engine.orders
+        metrics = candidate.fit(df, 'yüklenen CSV')
+        if keep_orders and current:
+            inputs = pd.DataFrame(current, columns=['order_id', 'order_date', *FEATURES])
+            candidate.orders = candidate.predict(inputs)
+        with lock:
+            check_revision(snapshot)
+            engine = candidate
             update_revision()
             return metrics
     except (ValueError, TypeError, OverflowError) as e: raise HTTPException(422,str(e))
 
 @app.post('/api/orders')
-def orders(file: UploadFile, preview: bool = False, expected: str | None = None):
+def orders(file: UploadFile, preview: bool = False, expected: str | None = None,
+           mode: Literal['replace', 'merge'] = 'replace'):
     df = csv_frame(file)
     try:
         with lock:
             if expected is not None:
                 check_revision(expected)
-            result = engine.predict(df)
+            incoming = engine.predict(df)
+            old = {row['order_id']: row for row in engine.orders}
+            new = {row['order_id']: row for row in incoming}
+            result = incoming
+            if mode == 'merge':
+                combined = old | new
+                if len(combined) > 50000:
+                    raise HTTPException(422, 'Birleştirme sonrası en fazla 50.000 sipariş olabilir.')
+                result = sorted(combined.values(), key=lambda row: row['risk'], reverse=True)
             if preview:
+                shared = old.keys() & new.keys()
+                changed = sum(old[key] != new[key] for key in shared)
                 return {
+                    'added': len(new.keys() - old.keys()), 'updated': changed,
+                    'removed': len(old.keys() - new.keys()) if mode == 'replace' else 0,
+                    'unchanged': len(result) - len(new) + len(shared) - changed,
+                    'outside_range': sum(bool(row['outside_range']) for row in result),
                     'count': len(result), 'current': len(engine.orders), 'revision': revision,
                     'high': sum(row['level'] == 'Yüksek' for row in result),
                     'medium': sum(row['level'] == 'Orta' for row in result),
@@ -121,8 +150,10 @@ def undo_orders(expected: str):
         return {'count': len(engine.orders)}
 
 @app.post('/api/demo')
-def demo():
+def demo(expected: str | None = None):
     with lock:
+        if expected is not None:
+            check_revision(expected)
         engine.fit(demo_data(),'sentetik demo')
         update_revision()
     return {'ok':True}

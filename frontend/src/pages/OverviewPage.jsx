@@ -12,6 +12,7 @@ export default function OverviewPage({
   isWatched, onToggleWatch,
 }) {
   const [briefResult, setBriefResult] = useState(null);
+  const [keepOrders, setKeepOrders] = useState(false);
   const [orderResult, setOrderResult] = useState(null);
   const brief = briefResult?.rows === rows && briefResult.language === language
     ? briefResult.output : null;
@@ -220,7 +221,12 @@ export default function OverviewPage({
         <h2>{t.dataToModel}</h2>
         <p>{t.trainingHint}</p>
         <div className="actions">
-          <label className={busy ? "disabled" : ""}>{t.uploadTraining}<input disabled={busy} type="file" accept=".csv" onChange={(event) => upload(event, "/train")} /></label>
+          <select aria-label={t.uploadTraining} disabled={busy} value={String(keepOrders)} onChange={event => setKeepOrders(event.target.value === "true")}>
+            <option value="false">{t.clearOrders}</option>
+            <option value="true">{t.rescoreOrders}</option>
+          </select>
+          <label className={busy ? "disabled" : ""}>{t.uploadTraining}<input disabled={busy} type="file" accept=".csv" onChange={(event) => upload(event, "/train", keepOrders)} /></label>
+          <label className={busy ? "disabled" : ""}>{t.mergeOrders}<input disabled={busy} type="file" accept=".csv" onChange={(event) => upload(event, "/orders", true)} /></label>
           <label className={busy ? "disabled" : ""}>{t.uploadOrders}<input disabled={busy} type="file" accept=".csv" onChange={(event) => upload(event, "/orders")} /></label>
           {data?.can_undo && <button disabled={busy} onClick={undoOrders}>{t.undoOrders}</button>}
           <a href="/api/template/training">{t.trainingExample}</a>
