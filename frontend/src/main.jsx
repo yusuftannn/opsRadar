@@ -308,7 +308,11 @@ function App() {
             sortBy={sortBy} setSortBy={setSortBy}
             isWatched={isWatched} onToggleWatch={toggleWatch}
           />}
-          {page === "analysis" && <RiskAnalysisPage t={t} rows={rows} metrics={data?.metrics} onSelectOrder={openOrder} />}
+          {page === "analysis" && <RiskAnalysisPage key={data?.revision} t={t} rows={rows} metrics={data?.metrics}
+            gaps={data?.distribution_gaps} simulate={values => api("/scenario", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ...values, expected: data.revision }),
+            }, language)} onSelectOrder={openOrder} />}
           {page === "schedule" && <DeliveryPlanPage t={t} rows={rows} onSelectOrder={openOrder} busy={busy} language={language} run={run} api={api} />}
           {page === "trends" && <TrendsPage t={t} rows={rows} />}
           {page === "segments" && <SegmentsPage t={t} rows={rows} onSelectOrder={openOrder} />}

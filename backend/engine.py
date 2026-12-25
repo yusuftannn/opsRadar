@@ -101,9 +101,23 @@ class Engine:
         metrics = {'accuracy': accuracy_score(test.delayed,p>=.5), 'precision': precision_score(test.delayed,p>=.5,zero_division=0), 'recall': recall_score(test.delayed,p>=.5,zero_division=0), 'roc_auc': roc_auc_score(test.delayed,p), 'brier': brier_score_loss(test.delayed,p), 'baseline_accuracy': float(max(test.delayed.mean(),1-test.delayed.mean())), 'train_rows':len(train), 'test_rows':len(test), 'source':source, 'threshold':.5, 'importance': dict(zip(FEATURES,model.feature_importances_.tolist()))}
         metrics['diagnostics'] = model_diagnostics(train, test.delayed, p)
         # Publish only after all validation and fitting succeeds; evaluation model remains train-only.
+        self.reference = {field: np.sort(train[field].to_numpy()) for field in FEATURES}
         self.model, self.metrics = model, metrics
         self.orders = self.predict(demo_data(40,123).drop(columns='delayed')) if source=='sentetik demo' else []
         return metrics
+    def distribution_gaps(self):
+        """Maximum absolute gap between empirical CDFs, including tied values."""
+        if not self.orders:
+            return {}
+        gaps = {}
+        for field, reference in self.reference.items():
+            current = np.sort([row[field] for row in self.orders])
+            points = np.union1d(reference, current)
+            baseline = np.searchsorted(reference, points, side='right') / len(reference)
+            observed = np.searchsorted(current, points, side='right') / len(current)
+            gaps[field] = float(np.max(np.abs(baseline - observed)))
+        return gaps
+
     def predict(self, frame):
         df = validate(frame)
         probabilities = self.model.predict_proba(df[FEATURES])[:,1]

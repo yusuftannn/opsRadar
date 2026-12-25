@@ -8,6 +8,7 @@ import os
 from threading import RLock
 import httpx
 import pandas as pd
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi import FastAPI, UploadFile, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
@@ -72,7 +73,36 @@ def csv_frame(file):
 
 @app.get('/api/dashboard')
 def dashboard():
-    with lock: return {'orders':engine.orders,'metrics':engine.metrics, 'revision':revision, 'can_undo':previous_orders is not None}
+    with lock:
+        snapshot = copy(engine)
+        result = {'orders': snapshot.orders, 'metrics': snapshot.metrics,
+                  'revision': revision, 'can_undo': previous_orders is not None}
+    return {**result, 'distribution_gaps': snapshot.distribution_gaps()}
+
+
+class Scenario(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    expected: str
+    order_id: str
+    workload: float = Field(ge=0, le=1)
+    promised_days: float = Field(gt=0, le=3652059)
+    distance_km: float = Field(ge=0, le=3.4e38)
+
+
+@app.post('/api/scenario')
+def scenario(request: Scenario):
+    with lock:
+        check_revision(request.expected)
+        original = next((row for row in engine.orders if row['order_id'] == request.order_id), None)
+        if original is None:
+            raise HTTPException(404, 'Sipariş bulunamadı.')
+        inputs = {field: original[field] for field in ['order_id', 'order_date', *FEATURES]}
+        inputs.update(workload=request.workload, promised_days=request.promised_days,
+                      distance_km=request.distance_km)
+        try:
+            return engine.predict(pd.DataFrame([inputs]))[0]
+        except (ValueError, OverflowError) as exc:
+            raise HTTPException(422, str(exc))
 
 @app.get('/api/template/{kind}')
 def template(kind: str):

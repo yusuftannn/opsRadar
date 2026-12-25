@@ -4,6 +4,36 @@ from engine import Engine, demo_data
 import pytest
 
 client=TestClient(app)
+
+
+def test_scenario_is_read_only_and_revision_bound():
+    client.post('/api/demo')
+    before = client.get('/api/dashboard').json()
+    order = before['orders'][0]
+    payload = {key: order[key] for key in ('order_id', 'workload', 'promised_days', 'distance_km')}
+    payload['expected'] = before['revision']
+    assert client.post('/api/scenario', json=payload).json() == order
+    changed = client.post('/api/scenario', json=dict(payload, promised_days=12)).json()
+    assert changed['delivery_date'] != order['delivery_date']
+    assert 'promised_days' in changed['outside_range']
+    for change, status in [({'workload': 2}, 422), ({'promised_days': 0}, 422),
+                           ({'risk': 0}, 422), ({'expected': 'old'}, 409), ({'order_id': 'missing'}, 404)]:
+        assert client.post('/api/scenario', json=dict(payload, **change)).status_code == status
+    assert client.get('/api/dashboard').json() == before
+
+
+def test_distribution_gaps_with_ties_and_empty_queue():
+    engine = Engine()
+    frame = demo_data()
+    frame.loc[:639, 'quantity'] = 10
+    frame.loc[640:, 'quantity'] = 20
+    engine.fit(frame, 'test')
+    assert engine.distribution_gaps() == {}
+    engine.orders = engine.predict(frame.iloc[[0, 1, 640, 641]])
+    assert engine.distribution_gaps()['quantity'] == .5
+    engine.orders = engine.predict(frame.iloc[640:])
+    assert engine.distribution_gaps()['quantity'] == 1
+
 def test_dashboard_and_demo():
     assert client.post('/api/demo').status_code==200
     body=client.get('/api/dashboard').json()
